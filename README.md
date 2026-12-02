@@ -22,6 +22,11 @@ An integration driver for the **Unfolded Circle Remote 3** and **Remote Two**, w
   - **Dirac Filtering switch**: turn Dirac correction on and off.
    - **Loudness switch**: turn loudness compensation on and off.
 
+- **Number entities (sliders)**
+  - **Maximum Volume** and **Power-On Volume**: the processor's volume limits, 0 to 100 %.
+  - **Input Bass** and **Input Treble**: -12 to +12 dB, for whichever input is active. They follow the input when you switch, so an activity that uses one input adjusts that input's tone.
+  - Show them as a slider or a number on a page or in an activity, or put the Remote 3's touch slider on one.
+
 - **Sensors**
   - Dirac active slot, Dirac filtering status and loudness status.
   - Incoming audio: format, bit depth, sample rate and signal details.
@@ -95,7 +100,7 @@ Each release includes a ready-to-install archive for the Remote, built as a stat
 3. Choose the downloaded `.tar.gz` file and upload it.
 4. Once it is installed, continue with **Integration Setup** below. The Remote starts the driver itself, so you don't enter a driver address.
 
-Requirements: Remote 3 or Remote Two with firmware 1.9.0 or newer (2.9.3 or newer for in-place updates). The Remote allows up to 10 custom integrations in total.
+Requirements: Remote 3 or Remote Two with firmware 2.13.0 or newer, which added the number entities (2.9.3 or newer is needed for in-place updates). The Remote allows up to 10 custom integrations in total.
 
 If you run a copy of the driver in Docker as well, stop one of them first, because both advertise the same driver name.
 
@@ -109,7 +114,7 @@ If you run a copy of the driver in Docker as well, stop one of them first, becau
 
 3. In the setup prompt, enter the local IPv4 address or hostname of your AudioControl Hyperion APR-16 processor.
 
-4. The Remote will discover and register all entities automatically (Media Player, Selects, Switches, Sensors, and Buttons).
+4. The Remote will discover and register all entities automatically (Media Player, Selects, Switches, Numbers, Sensors, and Buttons).
 
 ## Troubleshooting
 

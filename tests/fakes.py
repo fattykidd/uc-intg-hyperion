@@ -62,6 +62,8 @@ class FakeApr16:
             "slot": 0,  # active Dirac slot
             "loudness": False,
             "format": "Dolby Atmos",
+            "maxvol": 80,  # the volume limits
+            "onvol": 20,
         }
         self.input_names = {1: "Apple TV", 3: "PS5"}
 
@@ -97,6 +99,8 @@ class FakeApr16:
                 "audio_format": state["format"],
                 "bit_depth": state["bit"],
                 "sample_rate": state["sample"],
+                "max_volume": state["maxvol"],
+                "on_volume": state["onvol"],
                 "timestamp": 1,
             },
             "inputs": {"active_audio_name": state["source"], "active_input": state["source"]},
@@ -191,6 +195,12 @@ class FakeApr16:
             if level < 0:
                 self.rejected.append(f"/v1/vol level {level!r} is negative (the device silently clamps it to 0)")
             state["vol"] = max(0, min(100, level))
+        elif path in ("/v1/maxvol", "/v1/onvol"):
+            level = payload["level"]
+            if not isinstance(level, int) or isinstance(level, bool):
+                self.rejected.append(f"{path} level {level!r} is not an integer")
+                return 500, b""
+            state["maxvol" if path == "/v1/maxvol" else "onvol"] = level
         elif path == "/v1/mute":
             state["mute"] = payload["state"]
         elif path == "/v1/power":
@@ -220,6 +230,8 @@ class FakeApr16:
             "/v1/power": {"state": state["power"]},
             "/v1/vol": {"level": state["vol"]},
             "/v1/mute": {"state": state["mute"]},
+            "/v1/maxvol": {"level": state["maxvol"]},
+            "/v1/onvol": {"level": state["onvol"]},
             "/v1/audiomode": {"mode": state["mode"]},
             "/v1/audioformat": {"format": state["format"]},
             "/v1/audiodetail": {"detail": "Dolby Atmos"},
@@ -341,10 +353,11 @@ class FakeRemote:
         self.updates: list[tuple[str, dict[str, Any]]] = []
         self.entities: dict[str, Any] = {}  # the integration's own copies, as ucapi's ConfiguredEntities holds them
         self.configured_entities = self
+        self.unsubscribed: set[str] = set()  # entities the Remote has not subscribed to; pushes to them are dropped
 
     # the parts of ConfiguredEntities that framework entities use
     def contains(self, entity_id: str) -> bool:
-        return True
+        return entity_id not in self.unsubscribed
 
     def get(self, entity_id: str) -> Any:
         return self.entities.get(entity_id)

@@ -32,6 +32,12 @@ from button import (
     Apr16DisplayBrightnessUpButton,
     Apr16DisplayBrightnessDownButton,
 )
+from number import (
+    Apr16BassNumber,
+    Apr16MaxVolumeNumber,
+    Apr16PowerOnVolumeNumber,
+    Apr16TrebleNumber,
+)
 from sensor import (
     Apr16AudioFormatSensor,
     Apr16DiracFilteringSensor,
@@ -99,6 +105,10 @@ class Apr16Driver(BaseIntegrationDriver[Apr16, APR16Config]):
                 Apr16InputTrebleDownButton,
                 Apr16DisplayBrightnessUpButton,
                 Apr16DisplayBrightnessDownButton,
+                Apr16MaxVolumeNumber,
+                Apr16PowerOnVolumeNumber,
+                Apr16BassNumber,
+                Apr16TrebleNumber,
             ],
             driver_id="audiocontrol_hyperion_apr16",
             require_connection_before_registry=True,

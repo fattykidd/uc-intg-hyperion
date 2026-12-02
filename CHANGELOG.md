@@ -5,16 +5,57 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.3.0 - 2026-12-01
+
+### Added
+- Number entities, shown on the Remote as sliders or number fields:
+  - **Maximum Volume** (`number.<id>.max_volume`) and **Power-On Volume** (`number.<id>.power_on_volume`), 0 to 100 %.
+  - **Input Bass** (`number.<id>.input_bass`) and **Input Treble** (`number.<id>.input_treble`), -12 to +12 dB, in
+    whole dB steps like the processor. They belong to the input that is active, so they show and change that
+    input's tone and follow it when you switch input. With no active input they show as unavailable.
+- The driver follows the volume limits the processor reports on its audio stream, so a change made in the
+  processor's web interface appears on the Remote, and it reads them once when it connects.
+- A slider can send many values a second. A command is answered at once and shows the new value straight away; the
+  processor is sent one change at a time, and always the newest value. If it refuses a change, the entity goes back
+  to what the processor has.
+
+### Fixed
+- The integration now has an icon in the Remote's configurator. `driver.json` pointed at a wallpaper image with
+  a different capitalisation, which is neither a valid icon (90x90 px, up to 16 KB) nor included in the release
+  archive. The icon is now the AudioControl logo in `assets/icon.png` and the build copies it next to `driver.json`.
+- The Audio Mode and Dirac Slot selects (and the media player's source list) could stay unavailable on the Remote.
+  The driver connects to the processor before the Remote subscribes to its entities, and what it sent in between
+  was dropped but still counted as sent, so the same state was not sent again once the Remote subscribed. These
+  entities now send their full state when the Remote subscribes.
+
+### Changed
+- Requires Remote firmware 2.13.0 or newer, `ucapi` 0.8.0 or newer and `ucapi-framework` 1.10.0 or newer.
+
+### Tests
+- New `test_number.py`: ranges and options, what is shown, rounding and limits, increment and decrement, a dragged
+  slider, tone following the active input, refused writes. The entity list in `test_entities.py` includes the four
+  new entities.
+
 ## v0.2.7 - 2026-11-22
 
 ### Fixed
-- The Remote no longer stops responding ("the Hyperion is not responding") after a press or two of the volume buttons. Every change makes every entity refresh, and the sensors each asked the processor for their value while the select and the media player resent themselves in full, so one press became a burst of requests to the processor and of messages to the Remote.
-- Sensors now show what the driver already knows (mute, audio mode, active input). The values that only the processor can tell (temperature, brightness, tone, signal details, host IP) are read at most once every 25 seconds, and again at once when something that affects them changes (input, tone or brightness set from the Remote, the audio signal).
-- The audio mode select, Dirac slot select and media player send themselves to the Remote only when something about them changed, not on every refresh.
-- A volume command is answered at once and the processor is told in the background. Presses made while a request is still on its way are merged, so the processor only ever hears the newest volume. If it refuses a change, the display goes back to its real volume.
+- The Remote no longer stops responding ("the Hyperion is not responding") after a press or two of the volume buttons.
+  Every change makes every entity refresh, and the sensors each asked the processor for their value while the select
+  and the media player resent themselves in full, so one press became a burst of requests to the processor and of
+  messages to the Remote.
+  - Sensors now show what the driver already knows (mute, audio mode, active input). The values that only the
+    processor can tell (temperature, brightness, tone, signal details, host IP) are read at most once every 25
+    seconds, and again at once when something that affects them changes (input, tone or brightness set from the
+    Remote, the audio signal).
+  - The audio mode select, Dirac slot select and media player send themselves to the Remote only when something about
+    them changed, not on every refresh.
+  - A volume command is answered at once and the processor is told in the background. Presses made while a request is
+    still on its way are merged, so the processor only ever hears the newest volume. If it refuses a change, the
+    display goes back to its real volume.
 
 ### Tests
-- New `test_responsiveness.py`: the Remote never waits on the processor, quick presses are merged, a press causes no reads of the processor, and entities are not resent unchanged. Existing volume tests wait for the background send.
+- New `test_responsiveness.py`: the Remote never waits on the processor, quick presses are merged, a press causes no
+  reads of the processor, and entities are not resent unchanged. Existing volume tests wait for the background send.
 
 ## v0.2.6 - 2026-11-21
 
