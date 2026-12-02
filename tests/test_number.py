@@ -8,6 +8,7 @@ import asyncio
 
 import pytest
 from ucapi import StatusCodes
+from ucapi.button import Commands as ButtonCommands
 from ucapi.number import Attributes, Commands, DeviceClasses, DisplayMode, Options, States
 
 from fakes import make_rig, settle, wait_until
@@ -274,3 +275,16 @@ async def test_the_tone_controls_show_the_new_input_after_a_switch(monkeypatch):
     assert shown(rig, BASS) == -6
     reads = [url for method, url, _ in rig.apr.log if method == "GET" and url.endswith("/bass")]
     assert reads[-1] != reads[0]  # it asked the new input, not the old one
+
+
+@pytest.mark.parametrize(
+    ("button", "name", "expected"), [("bass_up", BASS, 5), ("bass_down", BASS, 3), ("treble_up", TREBLE, -2)]
+)
+async def test_the_tone_buttons_move_the_sliders_at_once(monkeypatch, button, name, expected):
+    rig = await make_rig(monkeypatch, bass=4, treble=-3)
+
+    await rig.command(rig.entity("button", button), ButtonCommands.PUSH)
+    await settle()
+
+    assert shown(rig, name) == expected
+    assert rig.remote.last(f"sensor.dev1.input_{name.removeprefix('input_')}", "value") == str(expected)

@@ -1088,6 +1088,7 @@ class Apr16(StatelessHTTPDevice):
         active_input = await self.get_active_input() or DEFAULT_INPUTS[0]
         level = max(TONE_MIN_DB, min(TONE_MAX_DB, await get_level(active_input) + delta))
         await set_level(active_input, level)
+        self.push_update()  # the tone sensors and sliders show the new level now, not after their next refresh
         return level
 
     # =========================================================================
