@@ -47,6 +47,10 @@ EXPECTED_ENTITIES = {
     "button.dev1.brightness_up": "APR Brightness +10%",
     "button.dev1.brightness_down": "APR Brightness -10%",
     "sensor.dev1.video_format": "APR Video Format",
+    "number.dev1.max_volume": "APR Maximum Volume",
+    "number.dev1.power_on_volume": "APR Power-On Volume",
+    "number.dev1.input_bass": "APR Input Bass",
+    "number.dev1.input_treble": "APR Input Treble",
 }
 
 

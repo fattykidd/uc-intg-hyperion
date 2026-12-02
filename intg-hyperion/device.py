@@ -114,6 +114,8 @@ class Apr16(StatelessHTTPDevice):
         self._dirac_slot: int | None = None
         self._loudness: bool | None = None  # None until the device's speakers stream has reported it
         self._loudness_supported: bool | None = None
+        self._max_volume: int | None = None  # the volume limits, None until the device has reported them
+        self._power_on_volume: int | None = None
         self._audio_signal: AudioSignal | None = None
 
         self._poll_task: asyncio.Task | None = None
@@ -208,6 +210,16 @@ class Apr16(StatelessHTTPDevice):
     def dirac_filtering(self) -> bool | None:
         """Whether Dirac filtering is on, or None if it hasn't been read from the device yet."""
         return self._dirac_filtering
+
+    @property
+    def max_volume(self) -> int | None:
+        """The highest volume (percent) the device allows, or None until it has been read."""
+        return self._max_volume
+
+    @property
+    def power_on_volume(self) -> int | None:
+        """The volume (percent) the device starts at when it is switched on, or None until it has been read."""
+        return self._power_on_volume
 
     @property
     def muted(self) -> bool:
@@ -382,6 +394,7 @@ class Apr16(StatelessHTTPDevice):
             _LOG.debug("[%s] Could not read Dirac state: %s", self.log_id, err)
 
         await self._refresh_audio_signal()
+        await self._refresh_volume_limits()
 
         attrs.STATE = media_player.States.ON if is_on else media_player.States.OFF
         attrs.MUTED = muted
@@ -403,7 +416,18 @@ class Apr16(StatelessHTTPDevice):
         return (
             attrs.STATE, attrs.VOLUME, attrs.MUTED, attrs.SOURCE, attrs.SOUND_MODE,
             self._dirac_filtering, self._dirac_slot, self._audio_signal, self._loudness, self._loudness_supported,
+            self._max_volume, self._power_on_volume,
         )
+
+    async def _refresh_volume_limits(self) -> None:
+        """Read the volume limits once. After that the audio stream keeps them current."""
+        if self._max_volume is not None and self._power_on_volume is not None:
+            return
+        try:
+            self._max_volume = round(await self.get_max_volume())
+            self._power_on_volume = round(await self.get_power_on_volume())
+        except Exception as err:  # not essential: the entities for them show as unavailable
+            _LOG.debug("[%s] Could not read the volume limits: %s", self.log_id, err)
 
     async def _refresh_audio_signal(self) -> None:
         """Read codec, bit depth and sample rate. One that can't be read keeps its last value; the rest still update."""
@@ -529,6 +553,11 @@ class Apr16(StatelessHTTPDevice):
             self._device_volume_pct = pct
             if not self._volume_settling():
                 self._adopt_device_volume()
+
+        if (limit := _as_int(state.get("max_volume"))) is not None:
+            self._max_volume = limit
+        if (limit := _as_int(state.get("on_volume"))) is not None:
+            self._power_on_volume = limit
 
         known = self._audio_signal or AudioSignal("Unknown", 0, 0)
         codec = state.get("audio_format")
@@ -798,18 +827,20 @@ class Apr16(StatelessHTTPDevice):
         data = await self._api.get_json("/v1/maxvol")
         return float(data.get("level", 100.0))
 
-    async def set_max_volume(self, max_vol: float) -> None:
+    async def set_max_volume(self, max_vol: int) -> None:
         """Set the maximum volume limit via POST /v1/maxvol."""
         await self._api.post("/v1/maxvol", {"level": max_vol})
+        self._max_volume = max_vol
 
     async def get_power_on_volume(self) -> float:
         """Get the default startup volume via GET /v1/onvol."""
         data = await self._api.get_json("/v1/onvol")
         return float(data.get("level", 0.0))
 
-    async def set_power_on_volume(self, on_vol: float) -> None:
+    async def set_power_on_volume(self, on_vol: int) -> None:
         """Set the default startup volume via POST /v1/onvol."""
         await self._api.post("/v1/onvol", {"level": on_vol})
+        self._power_on_volume = on_vol
 
     # =========================================================================
     # Inputs

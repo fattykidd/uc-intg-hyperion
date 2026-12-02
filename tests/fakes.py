@@ -62,6 +62,8 @@ class FakeApr16:
             "slot": 0,  # active Dirac slot
             "loudness": False,
             "format": "Dolby Atmos",
+            "maxvol": 80,  # the volume limits
+            "onvol": 20,
         }
         self.input_names = {1: "Apple TV", 3: "PS5"}
 
@@ -97,6 +99,8 @@ class FakeApr16:
                 "audio_format": state["format"],
                 "bit_depth": state["bit"],
                 "sample_rate": state["sample"],
+                "max_volume": state["maxvol"],
+                "on_volume": state["onvol"],
                 "timestamp": 1,
             },
             "inputs": {"active_audio_name": state["source"], "active_input": state["source"]},
@@ -191,6 +195,12 @@ class FakeApr16:
             if level < 0:
                 self.rejected.append(f"/v1/vol level {level!r} is negative (the device silently clamps it to 0)")
             state["vol"] = max(0, min(100, level))
+        elif path in ("/v1/maxvol", "/v1/onvol"):
+            level = payload["level"]
+            if not isinstance(level, int) or isinstance(level, bool):
+                self.rejected.append(f"{path} level {level!r} is not an integer")
+                return 500, b""
+            state["maxvol" if path == "/v1/maxvol" else "onvol"] = level
         elif path == "/v1/mute":
             state["mute"] = payload["state"]
         elif path == "/v1/power":
@@ -220,6 +230,8 @@ class FakeApr16:
             "/v1/power": {"state": state["power"]},
             "/v1/vol": {"level": state["vol"]},
             "/v1/mute": {"state": state["mute"]},
+            "/v1/maxvol": {"level": state["maxvol"]},
+            "/v1/onvol": {"level": state["onvol"]},
             "/v1/audiomode": {"mode": state["mode"]},
             "/v1/audioformat": {"format": state["format"]},
             "/v1/audiodetail": {"detail": "Dolby Atmos"},
@@ -265,7 +277,8 @@ class FakeStream:
         self._messages.put_nowait(_Message(aiohttp.WSMsgType.CLOSED, None))
 
     async def receive(self, timeout: float | None = None) -> _Message:
-        return await asyncio.wait_for(self._messages.get(), timeout)
+        async with asyncio.timeout(timeout):
+            return await self._messages.get()
 
     async def close(self) -> None:
         self.closed = True
