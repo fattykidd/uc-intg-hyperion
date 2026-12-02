@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "min_core_api": "0.57.5",
   "name": { "en": "AudioControl Hyperion APR-16" },
-  "icon": "custom:wallpaper1.png",
+  "icon": "custom:icon.png",
   "description": {
     "en": "Integration driver for the AudioControl Hyperion APR-16 16-channel AV Processor"
   },

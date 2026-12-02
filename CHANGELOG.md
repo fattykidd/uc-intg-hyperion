@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to what the processor has.
 
 ### Fixed
+- The integration now has an icon in the Remote's configurator. `driver.json` pointed at a wallpaper image with
+  a different capitalisation, which is neither a valid icon (90x90 px, up to 16 KB) nor included in the release
+  archive. The icon is now the AudioControl logo in `assets/icon.png` and the build copies it next to `driver.json`.
 - The Audio Mode and Dirac Slot selects (and the media player's source list) could stay unavailable on the Remote.
   The driver connects to the processor before the Remote subscribes to its entities, and what it sent in between
   was dropped but still counted as sent, so the same state was not sent again once the Remote subscribed. These
