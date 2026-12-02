@@ -20,6 +20,11 @@ class SendsOnlyWhenChanged:
 
     def send_complete(self, attributes: dict[str, Any]) -> None:
         """Send every attribute (lists included), unless the Remote already has exactly this."""
+        if not self._api.configured_entities.contains(self._framework_entity_id):  # type: ignore[attr-defined]
+            # The Remote has not subscribed to this entity yet, so update() would drop the attributes.
+            # Don't remember them as sent: they must go out in full once the Remote subscribes.
+            self._last_sent = None
+            return
         if attributes == self._last_sent:
             return
         self._last_sent = deepcopy(attributes)

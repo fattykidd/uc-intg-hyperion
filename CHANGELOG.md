@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   processor is sent one change at a time, and always the newest value. If it refuses a change, the entity goes back
   to what the processor has.
 
+### Fixed
+- The Audio Mode and Dirac Slot selects (and the media player's source list) could stay unavailable on the Remote.
+  The driver connects to the processor before the Remote subscribes to its entities, and what it sent in between
+  was dropped but still counted as sent, so the same state was not sent again once the Remote subscribed. These
+  entities now send their full state when the Remote subscribes.
+
 ### Changed
 - Requires Remote firmware 2.13.0 or newer, `ucapi` 0.8.0 or newer and `ucapi-framework` 1.10.0 or newer.
 

@@ -480,3 +480,25 @@ async def test_the_dirac_switch_turns_filtering_on_and_off(monkeypatch):
 
     rig.apr.atlas_replies["SetDiracFiltering"] = (500, b"")
     assert await rig.command(switch, "on") == StatusCodes.SERVER_ERROR
+
+@pytest.mark.parametrize("domain, name", [("select", "audio_mode"), ("select", "dirac_slot"), ("media_player", None)])
+async def test_entities_that_send_everything_are_not_lost_when_the_remote_subscribes_after_the_connect(
+    monkeypatch, domain, name
+):
+    """The driver connects before the Remote subscribes; what was dropped meanwhile must go out on subscribing."""
+    rig = await make_rig(monkeypatch, connect=False)
+    entity = rig.entity(domain, name) if name else rig.entities[f"media_player.{DEVICE_ID}"]
+    rig.remote.unsubscribed.add(entity.id)
+
+    assert await rig.device.connect()
+    rig.device.push_update()
+    await settle()
+    assert rig.remote.pushed(entity.id) == {}  # nothing could be delivered yet
+
+    rig.remote.unsubscribed.clear()  # the Remote subscribes
+    rig.device.push_update()
+    await settle()
+
+    pushed = rig.remote.pushed(entity.id)
+    assert pushed.get("state") == "ON"
+    assert pushed.get("options" if domain == "select" else "source_list")

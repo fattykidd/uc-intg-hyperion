@@ -353,10 +353,11 @@ class FakeRemote:
         self.updates: list[tuple[str, dict[str, Any]]] = []
         self.entities: dict[str, Any] = {}  # the integration's own copies, as ucapi's ConfiguredEntities holds them
         self.configured_entities = self
+        self.unsubscribed: set[str] = set()  # entities the Remote has not subscribed to; pushes to them are dropped
 
     # the parts of ConfiguredEntities that framework entities use
     def contains(self, entity_id: str) -> bool:
-        return True
+        return entity_id not in self.unsubscribed
 
     def get(self, entity_id: str) -> Any:
         return self.entities.get(entity_id)
