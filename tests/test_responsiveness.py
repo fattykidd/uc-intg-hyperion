@@ -235,3 +235,57 @@ async def test_the_audio_mode_select_follows_a_change_of_mode(monkeypatch):
 
     assert rig.remote.last("select.dev1.audio_mode", "current_option") == "DTS Neural:X"
     assert rig.remote.last("sensor.dev1.audio_mode", "value") == "DTS Neural:X"
+
+
+# --------------------------------------------------------------------------- the framework creates the entities again
+
+
+async def test_entities_created_again_do_not_leave_old_copies_following_the_device(monkeypatch):
+    """
+    The framework creates every entity again whenever the Remote reconnects, and each copy subscribes to the
+    device. Old copies must stop, or one volume press reached the Remote dozens of times and it dropped the connection.
+    """
+    from device import DeviceEvents
+    from driver import Apr16Driver
+
+    rig = await make_rig(monkeypatch, volume_mode="relative", vol=35)
+    followers = len(rig.device.events.listeners(DeviceEvents.UPDATE))  # one per entity that follows the device
+    for _ in range(5):  # five reconnects
+        for entity in Apr16Driver().create_entities(rig.config, rig.device):
+            entity._api = rig.remote
+
+    assert len(rig.device.events.listeners(DeviceEvents.UPDATE)) == followers
+
+    rig.remote.updates.clear()
+    await rig.command(rig.media_player, PlayerCommands.VOLUME_DOWN)
+    await settle()
+
+    sent = [attrs for entity_id, attrs in rig.remote.updates if entity_id == "media_player.dev1"]
+    assert len(sent) == 1
+
+
+async def test_a_volume_change_still_on_its_way_is_sent_before_the_device_disconnects(monkeypatch):
+    """The Remote reconnecting must not lose the last press: the next connection would read the old volume back."""
+    rig = await make_rig(monkeypatch, vol=25)
+    release = hold_volume_requests(rig, monkeypatch)
+
+    await rig.command(rig.media_player, PlayerCommands.VOLUME_UP)
+    asyncio.get_running_loop().call_later(0.05, release.set)  # the processor answers shortly after
+
+    await rig.device.disconnect()
+
+    assert rig.apr.volume_posts() == [26]
+    assert rig.apr.state["vol"] == 26
+
+
+async def test_a_disconnect_does_not_wait_forever_for_an_unreachable_processor(monkeypatch):
+    import device as device_module
+
+    monkeypatch.setattr(device_module, "VOLUME_FLUSH_TIMEOUT", 0.1)
+    rig = await make_rig(monkeypatch, vol=25)
+    hold_volume_requests(rig, monkeypatch)  # never answered
+
+    await rig.command(rig.media_player, PlayerCommands.VOLUME_UP)
+
+    async with asyncio.timeout(2):
+        await rig.device.disconnect()

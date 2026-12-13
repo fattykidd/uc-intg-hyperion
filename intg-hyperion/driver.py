@@ -9,6 +9,7 @@ import asyncio
 import logging
 import os
 
+from ucapi import Entity
 from ucapi_framework import (
     BaseConfigManager,
     BaseIntegrationDriver,
@@ -113,6 +114,12 @@ class Apr16Driver(BaseIntegrationDriver[Apr16, APR16Config]):
             driver_id="audiocontrol_hyperion_apr16",
             require_connection_before_registry=True,
         )
+
+    def create_entities(self, device_config: APR16Config, device: Apr16) -> list[Entity]:
+        """Create the entities, and make them the only ones that follow the device."""
+        entities = super().create_entities(device_config, device)
+        device.follow_with(entities)
+        return entities
 
 
 async def main():

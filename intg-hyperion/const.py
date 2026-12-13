@@ -29,6 +29,7 @@ STREAM_RECONNECT_MAX = 30.0  # longest wait between reconnect attempts
 STREAM_STABLE_AFTER = 30.0  # a connection that lasted this long is healthy: the next reconnect starts at the minimum
 
 # --- Volume -----------------------------------------------------------------
+VOLUME_FLUSH_TIMEOUT = 2.0  # seconds a disconnect waits for a volume change that is still on its way
 VOLUME_SETTLE = 1.5  # seconds after a volume change we made, during which the device's own reports of it are not trusted
 VOLUME_MODE_ABSOLUTE = "absolute"  # remote shows percent (0-100)
 VOLUME_MODE_RELATIVE = "relative"  # remote shows decibels (-127.5 to 0)

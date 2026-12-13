@@ -20,6 +20,7 @@ from ucapi import media_player
 from ucapi_framework import (
     BaseConfigManager,
     BaseIntegrationDriver,
+    DeviceEvents,
     StatelessHTTPDevice,
 )
 from ucapi_framework.helpers import MediaPlayerAttributes
@@ -38,6 +39,7 @@ from const import (
     SENSOR_CACHE_TTL,
     TONE_MAX_DB,
     TONE_MIN_DB,
+    VOLUME_FLUSH_TIMEOUT,
     VOLUME_MODE_RELATIVE,
     VOLUME_SETTLE,
     SimpleCommands,
@@ -109,6 +111,7 @@ class Apr16(StatelessHTTPDevice):
         self._vol_settle_until = 0.0  # loop time until which the device's reports of the volume are held back
         self._vol_reconcile: asyncio.TimerHandle | None = None
         self._device_volume_pct: int | None = None  # the last volume the device's stream reported
+        self._followers: list[Any] = []  # the entities that currently follow this device, see follow_with()
 
         self._dirac_filtering: bool | None = None  # None until the device has been read
         self._dirac_slot: int | None = None
@@ -340,8 +343,31 @@ class Apr16(StatelessHTTPDevice):
             self._start_streams()
         return connected
 
+    def follow_with(self, entities: list[Any]) -> None:
+        """
+        Make these entities the only ones that follow this device.
+
+        The framework creates the entities again every time it registers them, which happens whenever the Remote
+        reconnects, and every copy subscribes to the device. The copies it replaces are never unsubscribed. They
+        keep reacting to every change, and each one sends its own message to the Remote, so after a few dozen
+        reconnects a single volume press reached the Remote dozens of times and made it drop the connection.
+        """
+        for old in self._followers:
+            try:
+                self.events.remove_listener(DeviceEvents.UPDATE, old._handle_device_update)
+            except KeyError:
+                pass  # it was not subscribed
+        self._followers = list(entities)
+
     async def disconnect(self) -> None:
         """Stop watching the device, disconnect and release the shared HTTP session."""
+        # A volume change that is still on its way is sent first. Otherwise the next connection reads the
+        # old volume back from the device, and the display jumps back to where it was.
+        try:
+            async with asyncio.timeout(VOLUME_FLUSH_TIMEOUT):
+                await self.wait_volume_sent()
+        except TimeoutError:
+            _LOG.debug("[%s] A volume change was still unsent when disconnecting", self.log_id)
         await self._stop_streams()
         await self._stop_polling()
         await self._stop_volume_sender()

@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.3.1 - 2026-12-12
+
+### Fixed
+- Pressing and holding a volume button no longer makes the volume jump back to where it started. The framework
+  creates the entities again every time the Remote reconnects, and the copies it replaced kept following the
+  processor. After a few dozen reconnects one volume press made the driver send the media player to the Remote dozens
+  of times, the Remote dropped the connection, and the driver then read the old volume back from the processor. Only
+  the newest copy of each entity follows the processor now.
+- A volume change that is still on its way to the processor is sent before the driver disconnects (waiting at most
+  2 seconds), instead of being dropped. The next connection no longer reads the old volume back.
+
+### Tests
+- New tests in `test_responsiveness.py`: entities created again leave no old copies behind and a press reaches the
+  Remote once, a pending volume change is sent before a disconnect, and a disconnect does not wait for a processor
+  that does not answer.
+
 ## v0.3.0 - 2026-12-01
 
 ### Added
