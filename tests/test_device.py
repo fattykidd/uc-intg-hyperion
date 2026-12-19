@@ -6,7 +6,8 @@ import pytest
 from ucapi_framework.device import DeviceEvents
 
 import device as device_module
-from fakes import make_rig, settle
+from const import SLOT_NAMES_MAX_AGE
+from fakes import make_rig, settle, slot_names_reply, wait_until
 from volume import percent_to_db
 
 # --------------------------------------------------------------------------- connecting
@@ -264,7 +265,7 @@ async def test_a_non_json_host_ip_is_still_understood(monkeypatch):
 
 async def test_dirac_slot_names_are_read_from_the_processor(monkeypatch):
     rig = await make_rig(monkeypatch)
-    rig.apr.atlas_replies["GetDiracFilterSlots"] = (200, b"\x0bMovies\x1a\x0bMusic\x1a")
+    rig.apr.atlas_replies["GetDiracFilterSlots"] = (200, slot_names_reply(["Movies", "Music"]))
 
     assert await rig.device.async_fetch_dirac_slot_names() == {0: "Movies", 1: "Music"}
     assert rig.device.dirac_slot_names == {0: "Movies", 1: "Music"}
@@ -301,7 +302,7 @@ async def test_an_unreadable_active_slot_is_an_error_not_slot_0(monkeypatch):
     assert rig.device.dirac_slot == 2
 
 
-@pytest.mark.parametrize(("slot", "payload"), [(0, "1001"), (1, "08011001"), (2, "08021001"), (7, "1001")])
+@pytest.mark.parametrize(("slot", "payload"), [(0, "1001"), (1, "08011001"), (2, "08021001"), (3, "08031001"), (7, "08071001")])
 async def test_switching_dirac_slot_sends_the_captured_payload(monkeypatch, slot, payload):
     rig = await make_rig(monkeypatch)
 
@@ -513,3 +514,65 @@ async def test_reconnecting_does_not_start_a_second_poll_loop(monkeypatch, fast_
     assert await rig.device.connect()
 
     assert rig.device._poll_task is task
+
+
+# --------------------------------------------------------------------------- reading the slot names again
+
+
+def slot_name_reads(rig) -> int:
+    return sum(1 for method, _ in rig.apr.rpcs if method == "GetDiracFilterSlots")
+
+
+async def test_the_slot_names_are_read_again_when_they_are_old_enough(monkeypatch):
+    rig = await make_rig(monkeypatch)
+    rig.apr.atlas_replies["GetDiracFilterSlots"] = (200, slot_names_reply(["Movies", "Music"]))
+    await rig.device.async_fetch_dirac_slot_names()
+    reads = slot_name_reads(rig)
+
+    await rig.device.refresh_state()
+    assert slot_name_reads(rig) == reads  # just read: no need to ask again
+
+    rig.apr.atlas_replies["GetDiracFilterSlots"] = (200, slot_names_reply(["Movies", "Music", "Late night"]))
+    rig.device._slot_names_read_at -= SLOT_NAMES_MAX_AGE
+    await rig.device.refresh_state()
+
+    assert rig.device.dirac_slot_names == {0: "Movies", 1: "Music", 2: "Late night"}
+
+
+async def test_a_change_in_the_slot_names_is_pushed_to_the_remote(monkeypatch):
+    rig = await make_rig(monkeypatch)
+    rig.apr.atlas_replies["GetDiracFilterSlots"] = (200, slot_names_reply(["Movies", "Music"]))
+    await rig.device.async_fetch_dirac_slot_names()
+    rig.device.push_update()
+    await settle()
+
+    rig.apr.atlas_replies["GetDiracFilterSlots"] = (200, slot_names_reply(["Movies", "Concert"]))
+    rig.device._slot_names_read_at = float("-inf")
+    assert await rig.device.refresh_state() is True  # something the entities show has changed
+
+
+async def test_the_slot_names_are_read_again_when_the_processor_says_a_calibration_changed(monkeypatch):
+    rig = await make_rig(monkeypatch, streams=True)
+    await wait_until(lambda: rig.device.streams_live)
+    await settle()
+    rig.apr.atlas_replies["GetDiracFilterSlots"] = (200, slot_names_reply(["Movies", "Music"]))
+    await rig.device.async_fetch_dirac_slot_names()
+    assert rig.device._slot_names_read_at > float("-inf")
+
+    rig.apr.stream("dirac", dsp2_lifecycle="UPDATING")
+    await settle()
+
+    assert rig.device._slot_names_read_at == float("-inf")
+
+
+async def test_a_slot_with_no_name_makes_the_device_read_the_names_again(monkeypatch):
+    rig = await make_rig(monkeypatch, streams=True)
+    await wait_until(lambda: rig.device.streams_live)
+    await settle()
+    await rig.device.async_fetch_dirac_slot_names()
+
+    rig.apr.stream("dirac", active_slot=9)
+    await settle()
+
+    assert rig.device.dirac_slot == 9
+    assert rig.device._slot_names_read_at == float("-inf")

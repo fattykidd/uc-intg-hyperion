@@ -145,7 +145,7 @@ The processor reports a bit depth and sample rate of 0 when no audio is playing.
 That is what the processor itself reports for the audio format. Use the **Audio Signal** sensor for the codec detail (for example, *Dolby Atmos*).
 
 ### Dirac slot names look wrong
-The processor has three Dirac slots, numbered 0 to 2, and the driver shows the names you gave them in the Dirac Live software. If the names look wrong, run the integration setup again so they are read afresh.
+The driver shows the names you gave your Dirac slots in the Dirac Live software. It reads them when it connects, when the processor reports a calibration change, and every few minutes. If a name still looks wrong, restart the driver so the names are read afresh.
 
 ### Getting the driver log
 

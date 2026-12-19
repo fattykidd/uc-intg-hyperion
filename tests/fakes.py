@@ -43,6 +43,17 @@ def http_error(status: int) -> aiohttp.ClientResponseError:
 # =============================================================================
 
 
+def slot_names_reply(names: dict[int, str] | list[str]) -> bytes:
+    """A GetDiracFilterSlots reply: one message per slot with its index (field 1, left out for 0) and name (field 2)."""
+    items = names.items() if isinstance(names, dict) else enumerate(names)
+    body = b""
+    for index, name in items:
+        raw = name.encode()
+        entry = (b"\x08" + bytes([index]) if index else b"") + b"\x12" + bytes([len(raw)]) + raw + b"\x1a\x04abcd"
+        body += b"\x0a" + bytes([len(entry)]) + entry
+    return body
+
+
 class FakeApr16:
     """Answers the calls the integration makes, like an APR-16 would, and records what it is asked to change."""
 
