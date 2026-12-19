@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.3.2 - 2026-12-19
+
+### Fixed
+- A Dirac slot that was given a new calibration now shows its new name on the Dirac Slot select and the Active
+  Dirac Slot sensor. The slot names were only recognised when they were exactly 11 characters long, like the
+  first three the driver was written for, so a name of any other length was skipped. The reply is now read as the
+  protobuf message it is, so names can be any length, two slots can share a name, and slots are listed by their
+  index.
+- Slot names are read again when the processor reports a calibration change or a slot the driver has no name
+  for, and at least every five minutes. Before, they were only read when the driver connected.
+- Slots beyond the first three can be selected, and an active slot beyond the first three is shown. The driver
+  no longer falls back to slot 0 for an index it has not seen before.
+
+### Tests
+- The slot tests use a proper slot-names reply. New tests cover names of any length, duplicate names, a fourth
+  slot, slots inside an outer message, and when the names are read again.
+
 ## v0.3.1 - 2026-12-12
 
 ### Fixed

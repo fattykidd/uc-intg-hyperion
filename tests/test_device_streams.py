@@ -98,7 +98,7 @@ async def test_values_the_device_sends_in_an_unexpected_form_are_ignored(monkeyp
     rig = await streaming_rig(monkeypatch, vol=25, slot=1)
 
     rig.apr.stream("audio", volume="loud", mute="yes", power=None, audio_mode=None, bit_depth=None)
-    rig.apr.stream("dirac", active_slot=7, filtering_enabled="maybe")
+    rig.apr.stream("dirac", active_slot="seven", filtering_enabled="maybe")
     rig.apr.stream("inputs", active_audio_name=None, active_input=3)
     await settle()
 

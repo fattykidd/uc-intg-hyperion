@@ -9,7 +9,7 @@ from ucapi import StatusCodes
 from ucapi.button import Commands as ButtonCommands
 from ucapi.media_player import Commands as PlayerCommands
 
-from fakes import DEVICE_ID, make_rig, settle
+from fakes import DEVICE_ID, make_rig, settle, slot_names_reply
 from volume import db_to_percent, percent_to_db
 
 # Entity ids and names are registered on the user's Remote, so changing one breaks their activities
@@ -156,7 +156,7 @@ async def test_bit_depth_and_sample_rate_sensors(monkeypatch, bit, sample, shown
 
 
 # The processor's three Dirac slots are numbered from 0, and the first name it lists belongs to slot 0.
-SLOT_NAMES_REPLY = b"\x0b4dB current\x1a\x0b2dB current\x1a\x0b6dB current\x1a"
+SLOT_NAMES_REPLY = slot_names_reply(["4dB current", "2dB current", "6dB current"])
 
 
 async def rig_with_named_slots(monkeypatch):
@@ -502,3 +502,38 @@ async def test_entities_that_send_everything_are_not_lost_when_the_remote_subscr
     pushed = rig.remote.pushed(entity.id)
     assert pushed.get("state") == "ON"
     assert pushed.get("options" if domain == "select" else "source_list")
+
+
+# --------------------------------------------------------------------------- a slot that was given a new calibration
+
+
+async def test_a_slot_given_a_new_calibration_shows_its_new_name_on_the_sensor_and_select(monkeypatch):
+    """The names used to be found only when they were 11 characters long, like the first three."""
+    rig = await make_rig(monkeypatch)
+    rig.apr.atlas_replies["GetDiracFilterSlots"] = (
+        200,
+        slot_names_reply(["4dB current", "2dB current", "Room correction, December"]),
+    )
+    rig.apr.atlas_replies["GetDiracActiveSlot"] = (200, b"\x08\x02")
+    await rig.device.async_fetch_dirac_slot_names()
+    await rig.device.refresh_state()
+    rig.device.push_update()
+    await settle()
+
+    assert rig.remote.last("sensor.dev1.dirac_active_slot", "value") == "Room correction, December"
+    assert rig.remote.last("select.dev1.dirac_slot", "current_option") == "Room correction, December"
+    assert rig.remote.last("select.dev1.dirac_slot", "options") == [
+        "4dB current",
+        "2dB current",
+        "Room correction, December",
+    ]
+
+
+async def test_a_fourth_slot_can_be_chosen_by_name(monkeypatch):
+    rig = await make_rig(monkeypatch)
+    rig.apr.atlas_replies["GetDiracFilterSlots"] = (200, slot_names_reply(["A", "B", "C", "Late night"]))
+    await rig.device.async_fetch_dirac_slot_names()
+
+    assert await rig.command(rig.entity("select", "dirac_slot"), "select_option", {"option": "Late night"}) == StatusCodes.OK
+
+    assert rig.apr.rpcs[-1] == ("SetDiracFilterSlot", bytes.fromhex("08031001"))

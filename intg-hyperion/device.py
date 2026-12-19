@@ -11,6 +11,7 @@ protocol bytes in atlas.py and the volume scale in volume.py.
 import asyncio
 import json
 import logging
+import time
 from asyncio import AbstractEventLoop
 from collections.abc import Awaitable, Callable
 from typing import Any, NamedTuple, TypeVar
@@ -37,6 +38,7 @@ from const import (
     FULL_REFRESH_INTERVAL,
     POLL_INTERVAL,
     SENSOR_CACHE_TTL,
+    SLOT_NAMES_MAX_AGE,
     TONE_MAX_DB,
     TONE_MIN_DB,
     VOLUME_FLUSH_TIMEOUT,
@@ -128,6 +130,8 @@ class Apr16(StatelessHTTPDevice):
         # Names fetched from the device after connecting.
         self._input_names_map: dict[int, str] = {}
         self._dirac_slot_names_map: dict[int, str] = dict(DEFAULT_DIRAC_SLOTS)
+        self._slot_names_read_at = float("-inf")  # when the slot names were last read; reset when they may have changed
+        self._dsp2_lifecycle: str | None = None
 
         # Entity state, keyed by device identifier (not entity id).
         self._media_player_attributes: dict[str, MediaPlayerAttributes] = {
@@ -419,6 +423,7 @@ class Apr16(StatelessHTTPDevice):
         except Exception as err:  # Dirac is not essential: keep what we knew
             _LOG.debug("[%s] Could not read Dirac state: %s", self.log_id, err)
 
+        await self._refresh_slot_names()
         await self._refresh_audio_signal()
         await self._refresh_volume_limits()
 
@@ -442,7 +447,7 @@ class Apr16(StatelessHTTPDevice):
         return (
             attrs.STATE, attrs.VOLUME, attrs.MUTED, attrs.SOURCE, attrs.SOUND_MODE,
             self._dirac_filtering, self._dirac_slot, self._audio_signal, self._loudness, self._loudness_supported,
-            self._max_volume, self._power_on_volume,
+            self._max_volume, self._power_on_volume, tuple(self._dirac_slot_names_map.items()),
         )
 
     async def _refresh_volume_limits(self) -> None:
@@ -608,8 +613,15 @@ class Apr16(StatelessHTTPDevice):
 
     def _apply_dirac_state(self, state: dict[str, Any]) -> None:
         slot = _as_int(state.get("active_slot"))
-        if slot in DEFAULT_DIRAC_SLOTS:
+        if slot is not None and slot >= 0:  # negative: no slot is active
             self._dirac_slot = slot
+            if slot not in self._dirac_slot_names_map:
+                self._slot_names_read_at = float("-inf")  # a slot we have no name for: read the names again
+        # A new calibration is installed in a slot while the device is changing state, so the names are read
+        # again when that changes, the way the device's own web page does.
+        if isinstance(lifecycle := state.get("dsp2_lifecycle"), str) and lifecycle != self._dsp2_lifecycle:
+            self._dsp2_lifecycle = lifecycle
+            self._slot_names_read_at = float("-inf")
         if isinstance(filtering := state.get("filtering_enabled"), bool):
             self._dirac_filtering = filtering
 
@@ -977,6 +989,7 @@ class Apr16(StatelessHTTPDevice):
 
     async def async_fetch_dirac_slot_names(self) -> dict[int, str]:
         """Fetch the user's Dirac slot profile names (kept as-is if the device can't be read)."""
+        self._slot_names_read_at = time.monotonic()  # a failed read is not tried again before the next interval
         try:
             status, body = await self._api.rpc(
                 atlas.GET_FILTER_SLOTS,
@@ -987,19 +1000,25 @@ class Apr16(StatelessHTTPDevice):
             _LOG.error("[%s] Failed to fetch Dirac slot names: %s", self.log_id, err)
             return {}
 
-        _LOG.debug("[%s] GetDiracFilterSlots status %d, %d bytes", self.log_id, status, len(body))
+        _LOG.debug("[%s] GetDiracFilterSlots status %d, %d bytes: %s", self.log_id, status, len(body), body.hex())
         slot_names = atlas.parse_slot_names(body) if status == 200 else {}
         if slot_names:
             self._dirac_slot_names_map = slot_names
             _LOG.debug("[%s] Dirac slot names: %s", self.log_id, slot_names)
         return slot_names
 
+    async def _refresh_slot_names(self) -> None:
+        """Read the slot names again if they have not been read lately, or if they may have changed."""
+        if time.monotonic() - self._slot_names_read_at >= SLOT_NAMES_MAX_AGE:
+            await self.async_fetch_dirac_slot_names()
+
     async def async_set_dirac_filter_slot(self, slot_index: int) -> bool:
-        """Switch the active Dirac filter slot (0, 1 or 2). Unknown indexes select slot 0."""
-        payload = atlas.SLOT_PAYLOADS.get(slot_index, atlas.SLOT_PAYLOADS[0])
-        success = await self._atlas_set(atlas.SET_FILTER_SLOT, payload)
+        """Switch the active Dirac filter slot."""
+        if slot_index < 0:
+            return False
+        success = await self._atlas_set(atlas.SET_FILTER_SLOT, atlas.slot_payload(slot_index))
         if success:
-            self._dirac_slot = slot_index if slot_index in atlas.SLOT_PAYLOADS else 0
+            self._dirac_slot = slot_index
             self.push_update()
         return success
 
